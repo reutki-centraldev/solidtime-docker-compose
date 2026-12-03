@@ -7,9 +7,12 @@ namespace Extensions\Invoicing\App\Http\Requests\V1\InvoiceSetting;
 use App\Http\Requests\V1\BaseFormRequest;
 use App\Models\Organization;
 use App\Rules\Base64ImageRule;
+use Extensions\Invoicing\App\Enums\InvoiceLayout;
 use Extensions\Invoicing\App\Rules\CountryCodeRule;
 use Extensions\Invoicing\App\Rules\ReferenceFormatRule;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Enum;
 
 /**
  * @property Organization $organization Organization from model binding
@@ -19,7 +22,7 @@ class InvoiceSettingUpdateRequest extends BaseFormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, array<string|ValidationRule>>
+     * @return array<string, array<string|ValidationRule|Enum>>
      */
     public function rules(): array
     {
@@ -48,6 +51,8 @@ class InvoiceSettingUpdateRequest extends BaseFormRequest
             'due_days_default' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:3650'],
             // Format of new invoice references, placeholders: {YYYY}, {YY}, {SEQ:n} (example: RE-{YYYY}-{SEQ:4})
             'reference_format' => ['sometimes', 'string', 'max:255', new ReferenceFormatRule],
+            // Default PDF layout of new invoices (null: classic)
+            'layout_default' => ['sometimes', 'nullable', Rule::enum(InvoiceLayout::class)],
         ];
     }
 }

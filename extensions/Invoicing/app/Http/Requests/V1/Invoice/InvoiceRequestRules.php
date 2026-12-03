@@ -10,6 +10,7 @@ use App\Models\Project;
 use App\Models\Task;
 use App\Rules\Base64ImageRule;
 use Extensions\Invoicing\App\Enums\InvoiceDiscountType;
+use Extensions\Invoicing\App\Enums\InvoiceLayout;
 use Extensions\Invoicing\App\Enums\InvoiceTimeGrouping;
 use Extensions\Invoicing\App\Models\Invoice;
 use Extensions\Invoicing\App\Rules\CountryCodeRule;
@@ -59,6 +60,8 @@ trait InvoiceRequestRules
             'notes' => ['nullable', 'string', 'max:5000'],
             'payment_terms' => ['nullable', 'string', 'max:5000'],
             'is_eu_reverse_charge' => ['boolean'],
+            // PDF layout (omitted on create: template of the recipient, then invoice settings, then classic)
+            'layout' => [Rule::enum(InvoiceLayout::class)],
         ];
     }
 
