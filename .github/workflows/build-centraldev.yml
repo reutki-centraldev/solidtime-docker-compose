@@ -1,0 +1,175 @@
+# CentralDev fork: builds the solidtime image including the in-repo Invoicing module (extensions/Invoicing)
+# and pushes it to the GitHub Container Registry of the repository owner.
+# Unlike build-onpremise.yml no private extension repositories are checked out.
+name: Build - CentralDev
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-centraldev-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: "Invoicing module checks"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    services:
+      pgsql_test:
+        image: postgres:16
+        env:
+          PGPASSWORD: 'root'
+          POSTGRES_DB: 'laravel'
+          POSTGRES_USER: 'root'
+          POSTGRES_PASSWORD: 'root'
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: "Check out code"
+        uses: actions/checkout@v7
+
+      - name: "Setup PHP"
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, pgsql, pdo_pgsql, bcmath, intl, gd, exif, iconv
+          coverage: none
+
+      - name: "Install composer dependencies"
+        run: composer install -n --prefer-dist
+
+      - name: "Install composer dependencies in invoicing extension"
+        working-directory: extensions/Invoicing
+        run: composer install -n --prefer-dist
+
+      - name: "Activate invoicing extension"
+        run: php artisan module:enable Invoicing
+
+      - name: "Prepare Laravel application"
+        run: |
+          cp .env.ci .env
+          php artisan key:generate
+          php artisan passport:keys
+
+      - name: "Pint (invoicing extension)"
+        run: vendor/bin/pint extensions/Invoicing --test
+
+      - name: "PHPStan (invoicing extension)"
+        run: vendor/bin/phpstan analyse --memory-limit=2G --configuration=extensions/Invoicing/phpstan.neon
+
+      - name: "PHPUnit (invoicing extension)"
+        run: php artisan test extensions/Invoicing/tests
+
+  build:
+    name: "Build and push image"
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: "Check out code"
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # Required to find the upstream release tag
+
+      - name: "Fetch upstream release tags"
+        run: git fetch --no-tags https://github.com/solidtime-io/solidtime.git '+refs/tags/v*:refs/tags/v*'
+
+      - name: "Get version, build and image name"
+        id: release
+        run: |
+          # Latest upstream release tag that is part of the history of this commit (merged during the upstream sync)
+          tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD)
+          if [ -z "$tag" ]; then
+            echo "ERROR: No upstream release tag found in the history of HEAD"
+            exit 1
+          fi
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          {
+            echo "app_version=${tag#v}"
+            echo "build=$(git rev-parse --short=8 HEAD)"
+            echo "image=ghcr.io/${owner}/solidtime"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: "Copy .env template for production"
+        run: |
+          cp .env.production .env
+          rm .env.production .env.ci .env.example
+
+      - name: "Add version and build to .env"
+        run: |
+          sed -i 's/APP_VERSION=0.0.0/APP_VERSION=${{ steps.release.outputs.app_version }}/g' .env
+          sed -i 's/APP_BUILD=0/APP_BUILD=${{ steps.release.outputs.build }}/g' .env
+
+      - name: "Output .env"
+        run: cat .env
+
+      - name: "Setup PHP"
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, fileinfo, pgsql
+
+      - name: "Install composer dependencies"
+        run: composer install --no-dev --no-ansi --no-interaction --prefer-dist --ignore-platform-reqs --classmap-authoritative
+
+      - name: "Install composer dependencies in invoicing extension"
+        run: cd extensions/Invoicing && composer install --no-dev --no-ansi --no-interaction --prefer-dist --ignore-platform-reqs --classmap-authoritative
+
+      - name: "Activate invoicing extension"
+        run: php artisan module:enable Invoicing
+
+      - name: "Use Node.js"
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.x'
+
+      - name: "Install npm dependencies"
+        run: npm ci
+
+      - name: "Build frontend"
+        run: npm run build
+
+      - name: "Login to GitHub Container Registry"
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: "Set up Docker Buildx"
+        uses: docker/setup-buildx-action@v4
+
+      - name: "Build and push"
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/prod/Dockerfile
+          build-args: |
+            DOCKER_FILES_BASE_PATH=docker/prod/
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.release.outputs.image }}:cd-latest
+            ${{ steps.release.outputs.image }}:${{ steps.release.outputs.app_version }}-cd.${{ github.run_number }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.release.outputs.app_version }}-cd.${{ github.run_number }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
