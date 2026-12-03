@@ -24,9 +24,8 @@ class InvoiceBillableTimeResource extends BaseResource
         return [
             /** @var array<array{name: string, description: string|null, unit_price: int, quantity: float, project_id: string|null, task_id: string|null, time_entry_ids: array<string>, seconds: int}> Suggested invoice entries */
             'entries' => array_map(fn (BillableTimeLine $line): array => $line->toArray(), $this->resource->lines),
-            /** @var int */
             'total_seconds' => $this->resource->totalSeconds,
-            /** @var array<array{key: string, message: string, time_entry_ids: array<string>}> */
+            /** Warnings, for example about time entries without billable rate */
             'warnings' => $this->resource->warnings,
         ];
     }

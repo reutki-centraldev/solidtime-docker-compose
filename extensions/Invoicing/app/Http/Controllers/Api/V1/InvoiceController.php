@@ -210,7 +210,7 @@ class InvoiceController extends Controller
         $path = $renderer->render($invoice);
 
         return response()->json([
-            /** @var string Temporary download link of the PDF */
+            /** Temporary download link of the PDF */
             'download_link' => $renderer->temporaryUrl($invoice, $path),
         ]);
     }

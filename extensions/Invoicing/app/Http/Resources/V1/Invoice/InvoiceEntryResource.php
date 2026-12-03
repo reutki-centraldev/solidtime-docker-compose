@@ -23,25 +23,20 @@ class InvoiceEntryResource extends BaseResource
     public function toArray(Request $request): array
     {
         return [
-            /** @var string ID */
+            /** ID */
             'id' => $this->resource->id,
-            /** @var string */
             'invoice_id' => $this->resource->invoice_id,
-            /** @var string */
             'name' => $this->resource->name,
-            /** @var string|null */
             'description' => $this->resource->description,
-            /** @var int Price per unit in cents */
+            /** Price per unit in cents */
             'unit_price' => $this->resource->unit_price,
-            /** @var float Quantity (for time: hours) */
+            /** Quantity (for time: hours) */
             'quantity' => (float) $this->resource->quantity,
-            /** @var int Position of the entry */
+            /** Position of the entry */
             'order_index' => $this->resource->order_index,
             /** @var int round(unit_price * quantity) in cents */
             'line_total' => app(InvoiceCalculator::class)->lineTotal($this->resource->unit_price, $this->resource->quantity),
-            /** @var string|null */
             'project_id' => $this->resource->project_id,
-            /** @var string|null */
             'task_id' => $this->resource->task_id,
             /** @var array<string> Time entries billed by this entry */
             'time_entry_ids' => $this->resource->relationLoaded('timeEntryLinks')
