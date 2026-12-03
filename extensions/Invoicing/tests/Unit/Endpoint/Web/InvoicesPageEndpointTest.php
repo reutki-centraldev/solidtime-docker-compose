@@ -13,6 +13,7 @@ class InvoicesPageEndpointTest extends EndpointTestAbstract
     public function test_invoices_page_renders_the_invoicing_placeholder_page(): void
     {
         // Arrange
+        $this->withoutVite();
         $user = User::factory()->withPersonalOrganization()->create();
         $this->actingAs($user);
 
