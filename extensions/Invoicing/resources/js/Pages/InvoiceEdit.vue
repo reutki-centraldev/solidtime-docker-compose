@@ -73,7 +73,7 @@ const props = defineProps<{
 const page = usePage();
 const queryClient = useQueryClient();
 const { settings } = useInvoiceSettingsQuery();
-const { recipients } = useInvoiceRecipientsQuery();
+const { recipients, isLoading: recipientsLoading } = useInvoiceRecipientsQuery();
 const { money, organizationCurrency } = useInvoiceFormatting();
 const mutations = useInvoicingMutations();
 
@@ -294,7 +294,7 @@ async function loadInvoice() {
 
 // Create: wait for the settings (and the recipients for ?recipient=) before filling the form
 watch(
-    [settings, recipients],
+    [settings, recipients, recipientsLoading],
     () => {
         if (!isNew.value || form.value !== null || settings.value === null) {
             return;
@@ -305,7 +305,7 @@ watch(
         const recipient = preselected
             ? (recipients.value.find((item) => item.id === preselected) ?? null)
             : null;
-        if (preselected && recipient === null && recipients.value.length === 0) {
+        if (preselected && recipient === null && recipientsLoading.value) {
             // Note: The recipients are not loaded yet; try again when they are
             form.value = null;
             return;
