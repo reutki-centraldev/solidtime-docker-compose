@@ -19,6 +19,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\FileViewFinder;
 use Symfony\Component\HttpFoundation\Response;
 
 class InvoicingServiceProvider extends ServiceProvider
@@ -35,6 +36,13 @@ class InvoicingServiceProvider extends ServiceProvider
         $this->mergeConfigFrom($this->modulePath('config/config.php'), $this->nameLower);
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
+
+        // Resolve Inertia pages "Invoicing::<Page>" to resources/js/Pages/<Page>.vue (used to check that pages exist)
+        $this->app->extend('inertia.view-finder', function (FileViewFinder $finder): FileViewFinder {
+            $finder->addNamespace($this->name, $this->modulePath('resources/js/Pages'));
+
+            return $finder;
+        });
     }
 
     /**
