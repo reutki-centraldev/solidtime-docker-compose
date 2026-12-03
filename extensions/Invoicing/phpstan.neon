@@ -1,0 +1,20 @@
+# Static analysis of the Invoicing module with the same settings as the core (run from the repository root):
+#   vendor/bin/phpstan analyse --memory-limit=2G --configuration=extensions/Invoicing/phpstan.neon
+includes:
+    - ../../vendor/larastan/larastan/extension.neon
+
+parameters:
+
+    paths:
+        - app/
+
+    level: 7
+
+    checkOctaneCompatibility: true
+    checkModelProperties: true
+    noEnvCallsOutsideOfConfig: true
+
+    reportUnmatchedIgnoredErrors: false
+
+    ignoreErrors:
+        - '# is not subtype of native type Illuminate\\Database\\Eloquent\\Relations\\Relation#'

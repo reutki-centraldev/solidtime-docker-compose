@@ -1,0 +1,24 @@
+{
+    "name": "centraldev/solidtime-invoicing",
+    "description": "Invoicing extension for solidtime (clean-room implementation of the published invoicing API contract)",
+    "type": "library",
+    "license": "AGPL-3.0-or-later",
+    "require": {},
+    "autoload": {
+        "psr-4": {
+            "Extensions\\Invoicing\\App\\": "app/",
+            "Extensions\\Invoicing\\Database\\Factories\\": "database/factories/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Extensions\\Invoicing\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

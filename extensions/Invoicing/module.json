@@ -1,0 +1,11 @@
+{
+    "name": "Invoicing",
+    "alias": "invoicing",
+    "description": "Invoicing for solidtime: invoice recipients, invoices created from tracked time, PDF rendering",
+    "keywords": ["invoicing", "invoices"],
+    "priority": 0,
+    "providers": [
+        "Extensions\\Invoicing\\App\\Providers\\InvoicingServiceProvider"
+    ],
+    "files": []
+}
