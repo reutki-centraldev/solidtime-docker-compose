@@ -15,7 +15,6 @@ use App\Models\User;
 use Exception;
 use Illuminate\Support\Facades\Http;
 use Log;
-use Nwidart\Modules\Facades\Module;
 use Throwable;
 
 class ApiService
@@ -24,7 +23,9 @@ class ApiService
 
     private function isPremium(): bool
     {
-        return Module::has('Invoicing');
+        // CentralDev fork: the Invoicing module of this fork is a clean-room implementation and not the licensed
+        // solidtime premium extension, so this instance must not report itself as premium in update checks/telemetry.
+        return false;
     }
 
     public function checkForUpdate(): ?string

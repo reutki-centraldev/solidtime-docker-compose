@@ -31,6 +31,10 @@ yarn-error.log
 !/extensions/.gitkeep
 !/extensions/extensions_autoload.php
 !/extensions/manifest.json
+# CentralDev fork: the Invoicing module lives in this repository (its composer vendor folder is built in CI)
+!/extensions/Invoicing/
+/extensions/Invoicing/vendor/
+/extensions/Invoicing/node_modules/
 /auth.json
 /modules_statuses.json
 /k8s
