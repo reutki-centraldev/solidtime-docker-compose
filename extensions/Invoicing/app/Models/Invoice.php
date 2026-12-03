@@ -8,6 +8,7 @@ use App\Models\Concerns\CustomAuditable;
 use App\Models\Concerns\HasUuids;
 use App\Models\Organization;
 use Extensions\Invoicing\App\Enums\InvoiceDiscountType;
+use Extensions\Invoicing\App\Enums\InvoiceLayout;
 use Extensions\Invoicing\App\Enums\InvoiceStatus;
 use Extensions\Invoicing\Database\Factories\InvoiceFactory;
 use Illuminate\Database\Eloquent\Collection;
@@ -55,6 +56,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int $total
  * @property Carbon|null $sent_at
  * @property string|null $pdf_path
+ * @property InvoiceLayout $layout
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Organization $organization
@@ -106,6 +108,7 @@ class Invoice extends Model implements AuditableContract
         'tax_total' => 'int',
         'total' => 'int',
         'sent_at' => 'datetime',
+        'layout' => InvoiceLayout::class,
     ];
 
     /**
@@ -121,6 +124,7 @@ class Invoice extends Model implements AuditableContract
         'discount_total' => 0,
         'tax_total' => 0,
         'total' => 0,
+        'layout' => 'classic',
     ];
 
     /**

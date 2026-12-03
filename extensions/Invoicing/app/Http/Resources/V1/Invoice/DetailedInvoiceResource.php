@@ -67,6 +67,8 @@ class DetailedInvoiceResource extends BaseResource
             'payment_terms' => $this->resource->payment_terms,
             /** Whether the EU reverse charge applies (no tax is charged) */
             'is_eu_reverse_charge' => $this->resource->is_eu_reverse_charge,
+            /** PDF layout */
+            'layout' => $this->resource->layout->value,
             /** (Y-m-d) */
             'billing_period_start' => $this->formatDate($this->resource->billing_period_start),
             /** (Y-m-d) */

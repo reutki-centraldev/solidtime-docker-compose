@@ -54,6 +54,7 @@ class InvoiceSettingResource extends BaseResource
             'due_days_default' => $this->resource->due_days_default,
             /** Format of new invoice references (placeholders: {YYYY}, {YY}, {SEQ:n}) */
             'reference_format' => $this->resource->reference_format,
+            'layout_default' => $this->resource->layout_default,
             /** Reference the next invoice created without reference would get (today) */
             'next_reference' => app(InvoiceReferenceGenerator::class)->peek($this->resource->organization),
         ];

@@ -11,6 +11,7 @@ use Brick\Math\Exception\MathException;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonInterface;
 use Extensions\Invoicing\App\Enums\InvoiceDiscountType;
+use Extensions\Invoicing\App\Enums\InvoiceLayout;
 use Extensions\Invoicing\App\Enums\InvoiceStatus;
 use Extensions\Invoicing\App\Exceptions\Api\InvoiceCanNotBeDeleted;
 use Extensions\Invoicing\App\Exceptions\Api\InvoiceIsNotEditable;
@@ -18,6 +19,7 @@ use Extensions\Invoicing\App\Exceptions\Api\InvoiceStatusTransitionNotAllowed;
 use Extensions\Invoicing\App\Models\Invoice;
 use Extensions\Invoicing\App\Models\InvoiceEntry;
 use Extensions\Invoicing\App\Models\InvoiceEntryTimeEntry;
+use Extensions\Invoicing\App\Models\InvoiceRecipient;
 use Extensions\Invoicing\App\Models\InvoiceSetting;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -107,13 +109,19 @@ class InvoiceService
         return $this->withLogoCleanup(function () use ($organization, $data, $timezone): Invoice {
             return DB::transaction(function () use ($organization, $data, $timezone): Invoice {
                 $settings = $this->getSettings($organization);
+                /** @var InvoiceRecipient $recipient */
+                $recipient = InvoiceRecipient::query()->whereKey($this->string($data, 'invoice_recipient_id'))->firstOrFail();
 
                 $invoice = new Invoice;
                 $invoice->organization()->associate($organization);
                 $invoice->status = InvoiceStatus::Draft;
-                $invoice->invoice_recipient_id = $this->string($data, 'invoice_recipient_id');
+                $invoice->invoice_recipient_id = $recipient->getKey();
                 $invoice->date = Carbon::createFromFormat('Y-m-d', $this->string($data, 'date'))->startOfDay();
-                $invoice->currency = $this->string($data, 'currency');
+                // Note: Omitted fields are taken from the template of the recipient, then from the invoice settings
+                $invoice->currency = array_key_exists('currency', $data) ? $this->string($data, 'currency') : ($recipient->currency_default ?? $organization->currency);
+                $invoice->layout = array_key_exists('layout', $data)
+                    ? InvoiceLayout::from($this->string($data, 'layout'))
+                    : (InvoiceLayout::tryFrom($recipient->layout_default ?? $settings->layout_default ?? '') ?? InvoiceLayout::Classic);
 
                 /** @var array<string, mixed>|null $timeEntries */
                 $timeEntries = $data['time_entries'] ?? null;
@@ -122,8 +130,8 @@ class InvoiceService
                 $invoice->paid_date = $this->date($data['paid_date'] ?? null);
                 if (array_key_exists('due_at', $data)) {
                     $invoice->due_at = $this->date($data['due_at']);
-                } elseif ($settings->due_days_default !== null) {
-                    $invoice->due_at = $invoice->date->copy()->addDays($settings->due_days_default);
+                } elseif (($recipient->due_days_default ?? $settings->due_days_default) !== null) {
+                    $invoice->due_at = $invoice->date->copy()->addDays($recipient->due_days_default ?? $settings->due_days_default);
                 }
 
                 foreach (self::SELLER_FIELDS as $field) {
@@ -132,24 +140,24 @@ class InvoiceService
                 if (array_key_exists('seller_logo', $data)) {
                     $invoice->seller_logo_path = $data['seller_logo'] === null ? null : $this->storeLogo($organization, $this->string($data, 'seller_logo'));
                 } else {
-                    $invoice->seller_logo_path = $this->copyLogo($organization, $settings->logo_path);
+                    $invoice->seller_logo_path = $this->copyLogo($organization, $recipient->logo_path ?? $settings->logo_path);
                 }
 
-                $invoice->payment_iban = array_key_exists('payment_iban', $data) ? $this->nullableString($data, 'payment_iban') : $settings->payment_iban_default;
-                $invoice->payment_terms = array_key_exists('payment_terms', $data) ? $this->nullableString($data, 'payment_terms') : $settings->payment_terms_default;
-                $invoice->footer = array_key_exists('footer', $data) ? $this->nullableString($data, 'footer') : $settings->footer_default;
-                $invoice->notes = array_key_exists('notes', $data) ? $this->nullableString($data, 'notes') : $settings->notes_default;
-                $invoice->tax_rate = array_key_exists('tax_rate', $data) ? $this->int($data, 'tax_rate') : ($settings->tax_rate_default ?? 0);
+                $invoice->payment_iban = array_key_exists('payment_iban', $data) ? $this->nullableString($data, 'payment_iban') : ($recipient->payment_iban_default ?? $settings->payment_iban_default);
+                $invoice->payment_terms = array_key_exists('payment_terms', $data) ? $this->nullableString($data, 'payment_terms') : ($recipient->payment_terms_default ?? $settings->payment_terms_default);
+                $invoice->footer = array_key_exists('footer', $data) ? $this->nullableString($data, 'footer') : ($recipient->footer_default ?? $settings->footer_default);
+                $invoice->notes = array_key_exists('notes', $data) ? $this->nullableString($data, 'notes') : ($recipient->notes_default ?? $settings->notes_default);
+                $invoice->tax_rate = array_key_exists('tax_rate', $data) ? $this->int($data, 'tax_rate') : ($recipient->tax_rate_default ?? $settings->tax_rate_default ?? 0);
                 $invoice->discount_type = isset($data['discount_type']) ? InvoiceDiscountType::from($this->string($data, 'discount_type')) : InvoiceDiscountType::Fixed;
                 $invoice->discount_amount = isset($data['discount_amount']) ? $this->int($data, 'discount_amount') : 0;
                 $invoice->is_eu_reverse_charge = (bool) ($data['is_eu_reverse_charge'] ?? false);
 
                 $reference = $this->nullableString($data, 'reference');
                 if ($reference !== null) {
-                    $this->referenceGenerator->registerUsedReference($organization, $reference);
+                    $this->referenceGenerator->registerUsedReference($organization, $reference, $recipient->reference_format);
                     $invoice->reference = $reference;
                 } else {
-                    $invoice->reference = $this->referenceGenerator->allocate($organization, $invoice->date);
+                    $invoice->reference = $this->referenceGenerator->allocate($organization, $invoice->date, $recipient->reference_format);
                 }
 
                 $this->saveCatchingDuplicateReference($invoice);
@@ -251,10 +259,11 @@ class InvoiceService
             $logoPath = $invoice->seller_logo_path;
             $pdfPath = $invoice->pdf_path;
             $reference = $invoice->reference;
+            $recipientFormat = $invoice->recipient->reference_format;
 
             // Note: The entries and the time entry links are deleted via the cascading foreign keys
             $invoice->delete();
-            $this->referenceGenerator->releaseReference($organization, $reference);
+            $this->referenceGenerator->releaseReference($organization, $reference, $recipientFormat);
 
             DB::afterCommit(function () use ($logoPath, $pdfPath): void {
                 $this->logoStorage->delete($logoPath);
@@ -298,11 +307,12 @@ class InvoiceService
                 $invoice->pdf_path = null;
                 $invoice->seller_logo_path = $this->copyLogo($organization, $source->seller_logo_path);
 
+                $recipientFormat = $source->recipient->reference_format;
                 if ($reference !== null) {
-                    $this->referenceGenerator->registerUsedReference($organization, $reference);
+                    $this->referenceGenerator->registerUsedReference($organization, $reference, $recipientFormat);
                     $invoice->reference = $reference;
                 } else {
-                    $invoice->reference = $this->referenceGenerator->allocate($organization, $today);
+                    $invoice->reference = $this->referenceGenerator->allocate($organization, $today, $recipientFormat);
                 }
                 $this->saveCatchingDuplicateReference($invoice);
 
@@ -359,8 +369,11 @@ class InvoiceService
         }
         if (array_key_exists('reference', $data) && $data['reference'] !== null && $data['reference'] !== $invoice->reference) {
             $reference = $this->string($data, 'reference');
-            $this->referenceGenerator->registerUsedReference($organization, $reference);
+            $this->referenceGenerator->registerUsedReference($organization, $reference, $invoice->recipient->reference_format);
             $invoice->reference = $reference;
+        }
+        if (array_key_exists('layout', $data)) {
+            $invoice->layout = InvoiceLayout::from($this->string($data, 'layout'));
         }
         if (array_key_exists('currency', $data)) {
             $invoice->currency = $this->string($data, 'currency');
