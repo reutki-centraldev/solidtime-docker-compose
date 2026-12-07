@@ -64,6 +64,7 @@ class InvoiceSettingController extends Controller
             'payment_terms_default',
             'due_days_default',
             'reference_format',
+            'layout_default',
         ];
         foreach ($fields as $field) {
             if ($request->has($field)) {

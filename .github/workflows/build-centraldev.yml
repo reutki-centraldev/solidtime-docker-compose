@@ -7,6 +7,8 @@ on:
   push:
     branches:
       - main
+  # Pull requests only run the module checks, the image is built and pushed from main
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -78,6 +80,7 @@ jobs:
   build:
     name: "Build and push image"
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
 

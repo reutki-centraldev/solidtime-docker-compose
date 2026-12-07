@@ -9,4 +9,8 @@ return [
         'paid' => 'Paid',
         'cancelled' => 'Cancelled',
     ],
+    'invoice_layout' => [
+        'classic' => 'Classic',
+        'compact' => 'Compact',
+    ],
 ];

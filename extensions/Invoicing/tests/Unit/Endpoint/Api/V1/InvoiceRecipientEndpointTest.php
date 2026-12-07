@@ -158,7 +158,7 @@ class InvoiceRecipientEndpointTest extends InvoicingTestCase
                 ->where('archived_at', null)
                 ->where('invoices_count', 0)
                 ->where('has_non_draft_invoices', false)
-                ->hasAll(['vatin', 'address_line_1', 'address_line_2', 'address_line_3', 'address_post_code', 'address_city', 'address_country', 'phone', 'email', 'client_id', 'created_at', 'updated_at'])
+                ->hasAll(['vatin', 'address_line_1', 'address_line_2', 'address_line_3', 'address_post_code', 'address_city', 'address_country', 'phone', 'email', 'client_id', 'currency_default', 'due_days_default', 'tax_rate_default', 'payment_iban_default', 'payment_terms_default', 'notes_default', 'footer_default', 'logo_url', 'layout_default', 'reference_format', 'created_at', 'updated_at'])
             )
         );
     }

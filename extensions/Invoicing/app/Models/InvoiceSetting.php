@@ -36,6 +36,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string|null $payment_terms_default
  * @property int|null $due_days_default
  * @property string $reference_format
+ * @property string|null $layout_default
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Organization $organization

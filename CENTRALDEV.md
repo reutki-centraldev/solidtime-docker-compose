@@ -10,10 +10,11 @@ code of the proprietary `solidtime-io/extension-invoicing`.
 
 | Change | Files |
 | --- | --- |
-| Invoicing module (backend + placeholder page `/invoices`) | `extensions/Invoicing/**` |
+| Invoicing module (backend + UI under `/invoices`) | `extensions/Invoicing/**` |
 | Track the module in git (its `vendor/` stays ignored) | `.gitignore` |
 | `ApiService::isPremium()` always returns `false` (the instance must not report itself as premium in update checks / telemetry, it does not run the licensed extension) | `app/Service/ApiService.php` |
-| Image build workflow for GHCR (+ module tests) | `.github/workflows/build-centraldev.yml` |
+| Image build workflow for GHCR (+ module tests, also on pull requests without building the image) | `.github/workflows/build-centraldev.yml` |
+| Screenshots of the invoicing UI | `docs/screenshots/invoicing/*` |
 | This document | `CENTRALDEV.md` |
 
 There are **no core table changes**. The module only adds its own tables.
@@ -33,15 +34,28 @@ There are **no core table changes**. The module only adds its own tables.
   number back.
 - Status flow: `draft → sent | paid | cancelled`, `sent → paid | cancelled`, `paid → sent`, `cancelled` is final.
   Non-draft invoices only allow changes of `status`, `paid_date`, `due_at` and `notes`.
+- Invoice templates per recipient: a recipient can carry its own defaults (`currency_default`, `due_days_default`,
+  `tax_rate_default`, `payment_iban_default`, `payment_terms_default`, `notes_default`, `footer_default`, logo,
+  `layout_default`, `reference_format`). Empty fields fall back to the invoice settings.
+- Two built-in PDF layouts: `classic` (default) and `compact`. The layout is stored on each invoice (`layout`).
 - PDF rendering via Gotenberg (`GOTENBERG_URL`), stored on the private disk, 5 minute download links.
 - E-invoicing and e-mail sending are phase 2: `download-e-invoice` and `with_e_invoice=true` return
   `400 e_invoicing_not_available`.
 
 ### Decisions where the plan was silent
 
-- **Defaults on create:** fields that are *omitted* in `POST /invoices` are taken from the invoice settings
-  (seller fields, logo, IBAN, payment terms, footer, notes, tax rate; `due_at` = date + `due_days_default`). Fields sent
-  as `null` stay `null`.
+- **Defaults on create:** fields that are *omitted* in `POST /invoices` are taken from the recipient's template, then
+  from the invoice settings (logo, IBAN, payment terms, footer, notes, tax rate, layout; `due_at` = date + due days).
+  Seller fields always come from the settings. `currency` is optional: recipient `currency_default`, then the
+  organization currency. Fields sent as `null` stay `null`.
+- **Template scope:** templates live on the recipient (not on the core client), so no core table changes are needed
+  and one client can have several recipients with different terms. Template fields stay editable on locked
+  recipients, since they only affect new invoices.
+- **Recipient reference format:** a recipient `reference_format` shares the organization's yearly counter with the
+  settings format, so numbers never repeat across formats (`2026-0001`, then `ACME-2026-002`). Deleting the latest
+  draft gives its number back for both formats.
+- **Recipient logo:** `logo` (base64 data URI, PNG/JPG up to 1 MB) on store/update; `null` removes it, omitting the key
+  keeps it. Duplicating a recipient copies the file; deleting the recipient deletes it.
 - **Seller logo snapshot:** the logo file is copied into the invoice (`invoice-logos/<org>/<uuid>.<ext>` on the public
   disk) so later changes of the settings logo do not change existing invoices. Logos are embedded into the PDF as data
   URI.
@@ -75,13 +89,31 @@ Response types are the natural ones (`null` when a value is absent, `is_eu_rever
 committed client declares plain strings; the frontend client does not validate responses (`validate: 'none'`).
 Additive fields: `status_label`, `subtotal`, `discount_total`, `tax_total`, `total`, `sent_at` (invoice),
 `line_total`, `project_id`, `task_id`, `time_entry_ids` (entry), `client_id` (recipient), `next_reference`,
-`reference_format`, `payment_iban_default`, `payment_terms_default`, `due_days_default` (settings). Relaxed requests:
-`reference` is optional on create and copy. List endpoints are paginated (`data`, `links`, `meta`).
+`reference_format`, `payment_iban_default`, `payment_terms_default`, `due_days_default`, `layout_default` (settings),
+`layout` (invoice), the template fields, `logo` (request) and `logo_url` (response) on recipients. Relaxed requests:
+`reference` is optional on create and copy, `currency` is optional on create. All changes are additive; existing
+clients keep working.
+
+### Invoicing UI
+
+Pages (Inertia, `extensions/Invoicing/resources/js`), all behind the core *Invoices* menu entry:
+
+| Route | Page | Content |
+| --- | --- | --- |
+| `/invoices` | `Invoices.vue` | List with status filter, row actions (edit, PDF, duplicate, mark as sent/paid, cancel, delete draft) |
+| `/invoices/create` (`?recipient=<id>`) | `InvoiceEdit.vue` | New invoice, prefilled from the recipient template and the settings |
+| `/invoices/{invoice}` | `InvoiceEdit.vue` | Editor: lines, billable time import (`GET invoices/billable-time`), live totals, status flow |
+| `/invoices/recipients` | `Recipients.vue` | Recipients with billing details and invoice template |
+| `/invoices/settings` | `Settings.vue` | Company details, invoice defaults, PDF layout, numbering |
+
+The UI uses the core components and its own typed axios wrapper (`lib/api.ts`), so the generated core API client
+stays unchanged. Totals in the editor mirror the server calculation; the server stays authoritative. Screenshots:
+`docs/screenshots/invoicing/`. List endpoints are paginated (`data`, `links`, `meta`).
 
 ## Build
 
 The image is built by `.github/workflows/build-centraldev.yml` on every push to `main` (and manually via
-*workflow_dispatch*). It runs the module checks (pint, phpstan, tests), then:
+*workflow_dispatch*). Pull requests only run the module checks (pint, phpstan, tests). On `main` the checks run, then:
 
 1. `composer install --no-dev --classmap-authoritative` (core) and the same in `extensions/Invoicing`
 2. `php artisan module:enable Invoicing` (writes `modules_statuses.json`, which is not committed)
@@ -111,6 +143,18 @@ php artisan test extensions/Invoicing/tests
 vendor/bin/phpstan analyse --memory-limit=2G --configuration=extensions/Invoicing/phpstan.neon
 vendor/bin/pint extensions/Invoicing --test
 ```
+
+Run the UI locally against a dev database (Postgres with a `solidtime_dev` database; `.env` with
+`DB_CONNECTION=pgsql`, `DB_HOST/DB_PORT/DB_DATABASE/DB_USERNAME/DB_PASSWORD`). The tests keep using `pgsql_test`,
+since `phpunit.xml` sets it:
+
+```bash
+php artisan migrate:fresh --seed   # demo users, e.g. owner@acme.test / password
+npm run build                      # or: npm run dev
+php artisan serve
+```
+
+PDF downloads need a running Gotenberg (`GOTENBERG_URL`).
 
 The upstream workflows that need solidtime's private extensions or registries (`build-onpremise.yml`,
 `build-private.yml`, `build-public.yml`, `phpunit-extensions.yml`, `playwright-extensions.yml`,

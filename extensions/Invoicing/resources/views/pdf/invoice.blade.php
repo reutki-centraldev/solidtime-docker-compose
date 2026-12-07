@@ -270,9 +270,64 @@
             white-space: pre-line;
             page-break-inside: avoid;
         }
+
+        /* Compact layout: smaller type and spacing, title next to the meta data */
+        body.layout-compact {
+            font-size: 9.5px;
+            line-height: 1.35;
+        }
+
+        .layout-compact .header {
+            padding-bottom: 12px;
+            border-bottom-width: 1px;
+        }
+
+        .layout-compact .header .logo img {
+            max-height: 40px;
+        }
+
+        .layout-compact .header .seller-name-large {
+            font-size: 15px;
+        }
+
+        .layout-compact .addresses {
+            margin-top: 16px;
+        }
+
+        .layout-compact h1 {
+            font-size: 16px;
+            margin-top: 18px;
+        }
+
+        .layout-compact table.lines {
+            margin-top: 10px;
+        }
+
+        .layout-compact table.lines thead th {
+            padding: 5px 4px;
+        }
+
+        .layout-compact table.lines tbody td {
+            padding: 4px 4px;
+        }
+
+        .layout-compact table.lines .line-description {
+            font-size: 8.5px;
+            margin-top: 0;
+        }
+
+        .layout-compact table.totals tr.total td {
+            font-size: 11px;
+            border-top-width: 1px;
+        }
+
+        .layout-compact .info,
+        .layout-compact .footer-text {
+            margin-top: 18px;
+        }
     </style>
 </head>
-<body>
+<body class="layout-{{ $invoice->layout->value }}">
 <div class="header">
     <div class="logo">
         @if($logo !== null)

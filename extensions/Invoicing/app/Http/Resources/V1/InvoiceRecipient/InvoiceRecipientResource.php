@@ -6,6 +6,7 @@ namespace Extensions\Invoicing\App\Http\Resources\V1\InvoiceRecipient;
 
 use App\Http\Resources\V1\BaseResource;
 use Extensions\Invoicing\App\Models\InvoiceRecipient;
+use Extensions\Invoicing\App\Service\InvoiceLogoStorage;
 use Illuminate\Http\Request;
 
 /**
@@ -47,6 +48,16 @@ class InvoiceRecipientResource extends BaseResource
             'has_non_draft_invoices' => (bool) ($this->resource->has_non_draft_invoices ?? false),
             /** Client the recipient belongs to */
             'client_id' => $this->resource->client_id,
+            'currency_default' => $this->resource->currency_default,
+            'due_days_default' => $this->resource->due_days_default,
+            'tax_rate_default' => $this->resource->tax_rate_default,
+            'payment_iban_default' => $this->resource->payment_iban_default,
+            'payment_terms_default' => $this->resource->payment_terms_default,
+            'notes_default' => $this->resource->notes_default,
+            'footer_default' => $this->resource->footer_default,
+            'logo_url' => app(InvoiceLogoStorage::class)->url($this->resource->logo_path),
+            'layout_default' => $this->resource->layout_default,
+            'reference_format' => $this->resource->reference_format,
             /** @var string|null When the recipient was created */
             'created_at' => $this->formatDateTime($this->resource->created_at),
             /** @var string|null When the recipient was last updated */

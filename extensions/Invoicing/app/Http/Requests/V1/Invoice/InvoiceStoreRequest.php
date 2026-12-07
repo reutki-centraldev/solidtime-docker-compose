@@ -26,7 +26,8 @@ class InvoiceStoreRequest extends BaseFormRequest
      * Get the validation rules that apply to the request.
      *
      * Money is in cents, `tax_rate` and percentage discounts are in hundredths of a percent (2000 = 20.00%).
-     * Fields that are omitted are filled with the defaults of the invoice settings.
+     * Fields that are omitted are filled with the invoice template of the recipient and then with the defaults of
+     * the invoice settings (`currency` falls back to the currency of the organization).
      * If `reference` is omitted the next reference is allocated (see `next_reference` of the invoice settings).
      *
      * @return array<string, array<string|ValidationRule|Enum|ConditionalRules>>
@@ -46,7 +47,7 @@ class InvoiceStoreRequest extends BaseFormRequest
             ],
             'date' => ['required', 'string', 'date_format:Y-m-d'],
             'reference' => ['nullable', 'string', 'min:1', 'max:255', $this->referenceUniqueRule()],
-            'currency' => ['required', 'string', new CurrencyRule],
+            'currency' => ['sometimes', 'required', 'string', new CurrencyRule],
         ], $this->entryRules(), $this->timeEntriesRules());
     }
 

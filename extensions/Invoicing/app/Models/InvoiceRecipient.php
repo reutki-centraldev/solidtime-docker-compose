@@ -35,6 +35,16 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string|null $phone
  * @property string|null $email
  * @property Carbon|null $archived_at
+ * @property string|null $currency_default
+ * @property int|null $due_days_default
+ * @property int|null $tax_rate_default Tax rate in hundredths of a percent (2000 = 20.00%)
+ * @property string|null $payment_iban_default
+ * @property string|null $payment_terms_default
+ * @property string|null $notes_default
+ * @property string|null $footer_default
+ * @property string|null $logo_path
+ * @property string|null $layout_default
+ * @property string|null $reference_format
  * @property-read bool $is_archived
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -74,12 +84,31 @@ class InvoiceRecipient extends Model implements AuditableContract
     ];
 
     /**
+     * Invoice template of the recipient: defaults for new invoices of this recipient (they win over the invoice
+     * settings). They are not shown on invoices, so they stay editable on locked recipients. The logo is handled
+     * separately (`logo` / `logo_path`).
+     */
+    public const array TEMPLATE_FIELDS = [
+        'currency_default',
+        'due_days_default',
+        'tax_rate_default',
+        'payment_iban_default',
+        'payment_terms_default',
+        'notes_default',
+        'footer_default',
+        'layout_default',
+        'reference_format',
+    ];
+
+    /**
      * The attributes that should be cast.
      *
      * @var array<string, string>
      */
     protected $casts = [
         'archived_at' => 'datetime',
+        'due_days_default' => 'int',
+        'tax_rate_default' => 'int',
     ];
 
     /**

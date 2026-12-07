@@ -120,10 +120,10 @@ class InvoiceReferenceGenerator
     /**
      * Returns the reference the next invoice of the organization would get, without allocating it.
      */
-    public function peek(Organization $organization, ?CarbonInterface $date = null): string
+    public function peek(Organization $organization, ?CarbonInterface $date = null, ?string $format = null): string
     {
         $year = ($date ?? Carbon::now())->year;
-        $format = $this->getFormat($organization);
+        $format ??= $this->getFormat($organization);
         /** @var int|null $lastNumber */
         $lastNumber = InvoiceReferenceCounter::query()
             ->whereBelongsTo($organization, 'organization')
@@ -144,10 +144,10 @@ class InvoiceReferenceGenerator
      * Allocates the next free reference for an invoice with the given date.
      * Must be called inside a database transaction.
      */
-    public function allocate(Organization $organization, CarbonInterface $date): string
+    public function allocate(Organization $organization, CarbonInterface $date, ?string $format = null): string
     {
         $this->assertInTransaction();
-        $format = $this->getFormat($organization);
+        $format ??= $this->getFormat($organization);
         $counter = $this->lockCounter($organization, $date->year);
 
         $number = $counter->last_number + 1;
@@ -168,10 +168,10 @@ class InvoiceReferenceGenerator
      * so that the next allocated reference does not collide with it.
      * Must be called inside a database transaction.
      */
-    public function registerUsedReference(Organization $organization, string $reference): void
+    public function registerUsedReference(Organization $organization, string $reference, ?string $format = null): void
     {
         $this->assertInTransaction();
-        $parsed = $this->parse($this->getFormat($organization), $reference);
+        $parsed = $this->parseWithFormats([$format, $this->getFormat($organization)], $reference);
         if ($parsed === null) {
             return;
         }
@@ -187,10 +187,10 @@ class InvoiceReferenceGenerator
      * The invoice with the given reference was deleted: if it was the latest allocated number, the number is given back.
      * Must be called inside a database transaction.
      */
-    public function releaseReference(Organization $organization, string $reference): void
+    public function releaseReference(Organization $organization, string $reference, ?string $format = null): void
     {
         $this->assertInTransaction();
-        $parsed = $this->parse($this->getFormat($organization), $reference);
+        $parsed = $this->parseWithFormats([$format, $this->getFormat($organization)], $reference);
         if ($parsed === null) {
             return;
         }
@@ -204,6 +204,24 @@ class InvoiceReferenceGenerator
             $counter->last_number = $counter->last_number - 1;
             $counter->save();
         }
+    }
+
+    /**
+     * Parses the reference with the first format that matches.
+     *
+     * @param  array<string|null>  $formats
+     * @return array{year: int, number: int}|null
+     */
+    private function parseWithFormats(array $formats, string $reference): ?array
+    {
+        foreach (array_unique(array_filter($formats, fn (?string $format): bool => $format !== null)) as $format) {
+            $parsed = $this->parse($format, $reference);
+            if ($parsed !== null) {
+                return $parsed;
+            }
+        }
+
+        return null;
     }
 
     private function lockCounter(Organization $organization, int $year): InvoiceReferenceCounter
